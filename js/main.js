@@ -33,6 +33,12 @@ const applySettings = (s = {}) => {
   // captions for photos in the Drive folder (memcap_<photo>)
   config.memories.captions = { ...(config.memories.captions || {}) };
   for (const k of Object.keys(s)) if (/^memcap_[a-z]+$/.test(k)) config.memories.captions[k] = s[k];
+  // keepsake mode after the wedding: look around, nothing new is sent
+  if (s.archive_mode !== undefined) {
+    config.archive = s.archive_mode === "1";
+    $("#archive-banner").classList.toggle("hidden", !config.archive);
+    document.body.classList.toggle("archive", config.archive);
+  }
   // day / night chosen by the couple ("" = follow the clock)
   if (s.time_mode !== undefined) {
     config.time.mode = s.time_mode || "auto";
@@ -40,6 +46,12 @@ const applySettings = (s = {}) => {
   }
 };
 applySettings(await backend.getSettings().catch(() => ({})));
+// In keepsake mode nothing new is saved (the photo booth still lets guests keep their photo).
+const ARCHIVED = "งานจบแล้ว ขอบคุณที่มาร่วมงานนะ 💕 ตอนนี้เป็นโหมดที่ระลึก ดูได้อย่างเดียว ส่งเพิ่มไม่ได้แล้ว";
+for (const k of ["uploadPhoto", "postMessage", "addWish", "addSong", "addSingle"]) {
+  const send = backend[k];
+  if (send) backend[k] = (...args) => (config.archive ? Promise.reject(new Error(ARCHIVED)) : send.apply(backend, args));
+}
 const w = config.wedding;
 document.title = w.title;
 $("#wedding-title").textContent = w.title;
