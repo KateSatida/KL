@@ -185,6 +185,10 @@ label { display: block; font-weight: 600; margin: 10px 0 4px; }
 #station-prompt .sp-text { margin: 4px 0 8px; font-size: 15px; line-height: 1.35; text-wrap: balance; }
 #station-prompt .btn { display: block; width: 100%; margin-top: 6px; font-size: 16px; padding: 8px 12px; }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); } }
+/* keepsake mode (after the wedding) */
+.archive-banner { position: absolute; z-index: 2; top: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: var(--blush); box-shadow: 0 2px 8px #0002, inset 0 0 0 2px var(--pink); }
+body.archive #station-prompt { top: 100px; }
 .connection { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: #fff3cd; }
 
 /* ---- Music player ---- */

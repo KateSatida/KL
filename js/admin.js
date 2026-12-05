@@ -6,6 +6,7 @@ import { loadConfig } from "./config.js";
 import { embedFor } from "./player.js";
 import { playAsCouple } from "./couple.js";
 import { listDrivePhotos, driveFolderId, photoFromLink, memoryKey, captionKey } from "./drive.js";
+import { exportAll, openBook, saveBlob } from "./keepsake.js";
 
 const admin = backend.admin;
 
@@ -273,37 +274,66 @@ async function show(tab) {
   }
 }
 
-// Download every photo + a notes.txt as one ZIP (made in the browser)
-async function downloadZip() {
-  const btn = $("#zip");
+// Everything as one ZIP: photos, singles cards, CSV files and an offline guestbook.html
+async function downloadZip(btn = $("#zip"), note = null) {
+  const label = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "Preparing…";
   try {
-    const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
-    const zip = new JSZip();
-    const photos = await admin.photos();
-    const notes = [];
-    for (const [i, p] of photos.entries()) {
-      const file = `${String(i + 1).padStart(3, "0")}-${(p.name || "guest").replace(/[^\w-]+/g, "_")}.jpg`;
-      zip.file(file, await fetch(await admin.photoImage(p)).then((r) => r.blob()));
-      notes.push(`${file}\n${p.name} · ${new Date(p.created_at).toLocaleString()}\n${p.note}\n`);
-    }
-    const messages = await admin.messages();
-    zip.file("photo-notes.txt", notes.join("\n"));
-    const songs = await admin.songs();
-    zip.file("song-requests.txt", songs.map((s) => `${s.name}: ${s.song}`).join("\n"));
-    const wishes = await admin.wishes();
-    zip.file("wishes.txt", wishes.map((w) => `${w.name} (${new Date(w.created_at).toLocaleString()}): ${w.text}`).join("\n"));
-    zip.file("bar-messages.txt", messages.map((m) => `${m.name} (${new Date(m.created_at).toLocaleString()}): ${m.text}`).join("\n"));
-    const blob = await zip.generateAsync({ type: "blob" });
-    const a = el("a", { href: URL.createObjectURL(blob), download: "wedding-guestbook.zip" });
-    document.body.append(a); a.click(); a.remove();
+    const blob = await exportAll(admin, await loadConfig(), (t) => { btn.textContent = t; });
+    saveBlob(blob, "wedding-guestbook.zip");
+    if (note) note.textContent = `Downloaded ✔ (${(blob.size / 1048576).toFixed(1)} MB)`;
   } catch (e) {
     alert(e.message);
   }
   btn.disabled = false;
-  btn.textContent = "⬇ Download all photos (ZIP)";
+  btn.textContent = label;
 }
+
+// After the wedding: download everything, the guestbook as PDF, and keepsake mode
+views.keepsake = async () => {
+  const saved = await backend.getSettings().catch(() => ({}));
+  const config = await loadConfig();
+  let archived = saved.archive_mode === "1";
+  const note = el("p", { class: "muted" });
+  const zipBtn = el("button", { class: "btn primary", onclick: () => downloadZip(zipBtn, note) }, "⬇ Download everything (ZIP)");
+  const bookBtn = el("button", { class: "btn primary", onclick: async () => {
+    const label = bookBtn.textContent; bookBtn.disabled = true;
+    try { await openBook(admin, config, (t) => { bookBtn.textContent = t; }); } catch (e) { alert(e.message); }
+    bookBtn.disabled = false; bookBtn.textContent = label;
+  } }, "📖 Open the guestbook (save as PDF)");
+  const state = el("p");
+  const toggle = el("button", { class: "btn" });
+  const paint = () => {
+    state.textContent = archived ? "🟢 Keepsake mode is ON: guests can walk around and look at everything, but can't send anything new."
+      : "⚪ Keepsake mode is off: guests can still send photos, messages and wishes.";
+    toggle.textContent = archived ? "Turn keepsake mode off" : "🎁 Turn keepsake mode on";
+    toggle.className = archived ? "btn" : "btn green";
+  };
+  toggle.onclick = async () => {
+    const values = { archive_mode: archived ? "" : "1" };
+    try {
+      await admin.saveSettings(values);
+      await getRoom().broadcast("settings", values);
+      archived = !archived; paint();
+    } catch (e) { alert(e.message); }
+  };
+  paint();
+  return el("div", {},
+    el("div", { class: "card" },
+      el("h3", {}, "⬇ Keep everything"),
+      el("p", {}, "One ZIP with every photo-booth photo, the singles cards, and CSV files (open in Excel or Google Sheets) of the photo notes, wishes, bar messages, song requests and guest names. It also has guestbook.html: open it on any computer, no internet needed."),
+      el("div", { class: "row" }, zipBtn),
+      note,
+      el("p", { class: "muted" }, "With many photos the file is big: use Wi-Fi, a computer is easiest.")),
+    el("div", { class: "card", style: "margin-top:16px" },
+      el("h3", {}, "📖 Guestbook book"),
+      el("p", {}, "All the photos with each guest's note, the wishes, the bar messages, singles, songs and the guest list, laid out in your colours. Opens in a new tab: tap \"Save as PDF\" (on iPhone: Share → Print → pinch out on the preview → Save to Files)."),
+      el("div", { class: "row" }, bookBtn)),
+    el("div", { class: "card", style: "margin-top:16px" },
+      el("h3", {}, "🎁 Keepsake mode"),
+      el("p", {}, "Keep the game online as a memory: Memory Lane, the wishing tree, the bar wall and the projector stay open to look at, and the photo booth still lets guests save a photo to their phone, but nothing new is sent."),
+      state, toggle));
+};
 
 async function start() {
   const session = await admin.session().catch(() => null);
@@ -323,6 +353,6 @@ $("#login").addEventListener("submit", async (e) => {
   }
 });
 $("#logout").addEventListener("click", async () => { await admin.signOut(); start(); });
-$("#zip").addEventListener("click", downloadZip);
+$("#zip").addEventListener("click", () => downloadZip());
 $("#admin-tabs").addEventListener("click", (e) => { if (e.target.dataset.tab) show(e.target.dataset.tab); });
 start();

@@ -114,7 +114,7 @@ export default function photobooth(def, game) {
       // 1) send to the couple, 2) then offer "Save to my phone". Uploading first
       // matters on iPhone: starting a download can cut off a running upload.
       let photoBlob = null;
-      const SEND_LABEL = "💌 Send to the couple";
+      const SEND_LABEL = game.config.archive ? "✨ Finish my photo" : "💌 Send to the couple";
       const upload = async (blob) => {
         const data = { name: game.state.name, note: [note.value, privateNote.value].filter(Boolean).join("\n\n"), blob };
         try { await game.backend.uploadPhoto(data); }
@@ -127,6 +127,11 @@ export default function photobooth(def, game) {
         render(out.getContext("2d"));
         photoBlob = await canvasToJpeg(out, 0.85);
         keep.classList.remove("hidden");
+        if (game.config.archive) {                         // keepsake mode: nothing is sent, keep it on your phone
+          status.textContent = "งานจบแล้ว เก็บรูปนี้ไว้ในเครื่องได้เลยนะ 📲";
+          save.classList.add("hidden"); done.classList.remove("hidden"); save.disabled = false;
+          return;
+        }
         try {
           await upload(photoBlob);
           toast(game.backend.online ? "Sent! The couple will love it 💖" : "Demo mode: not uploaded");
